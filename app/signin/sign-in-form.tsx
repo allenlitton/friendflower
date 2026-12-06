@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { ErrorNote, PrimaryButton } from "@/components/ui";
 import { readRememberedEmail, rememberEmail } from "@/lib/remembered-email";
+import { WebOnly } from "./web-only";
 
 const noSubscribe = () => () => {};
 
@@ -47,6 +48,20 @@ export function SignInForm() {
     setStep("code");
   }
 
+  async function signInWithGoogle() {
+    setBusy(true);
+    setError("");
+    // Sends them to Google, then back to /auth/confirm, which swaps the code for a session.
+    const { error } = await supabaseBrowser().auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${location.origin}/auth/confirm?next=${encodeURIComponent(next)}` },
+    });
+    if (error) {
+      setBusy(false);
+      setError(error.message);
+    }
+  }
+
   async function verify(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -86,10 +101,32 @@ export function SignInForm() {
         value={email} onChange={(e) => setEmail(e.target.value)} />
       <ErrorNote>{error}</ErrorNote>
       <PrimaryButton type="submit" disabled={busy || !email.includes("@")}>{busy ? "sending…" : "continue with email"}</PrimaryButton>
+      {/* Google refuses to sign people in from inside an app's embedded browser, so this is web-only. */}
+      <WebOnly>
+        <div className="flex items-center gap-3 text-[13.8px] text-faint">
+          <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
+        </div>
+        <button type="button" onClick={signInWithGoogle} disabled={busy}
+          className="flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[14px] bg-white text-[16.8px] font-semibold text-[#1f1f1f] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-45">
+          <GoogleG />
+          Continue with Google
+        </button>
+      </WebOnly>
       <p className="text-center text-[13.8px] leading-normal text-faint">
         By continuing you agree to our <a href="/terms" className="text-pink underline">Terms</a> and
         {" "}<a href="/privacy" className="text-pink underline">how we handle your data</a>.
       </p>
     </form>
+  );
+}
+
+function GoogleG() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+      <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
   );
 }
