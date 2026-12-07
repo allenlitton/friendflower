@@ -7,6 +7,16 @@ const PUBLIC_PATHS = ["/signin", "/auth", "/invite", "/.well-known", "/privacy",
 // Keeps the Supabase session fresh on every request and sends signed-out
 // visitors to the sign-in page.
 export async function proxy(request: NextRequest) {
+  // The printed Friend Flower stickers' QR code opens /signup, which has no page
+  // of its own. Send those scans to the front page for good: signed-out visitors
+  // get the sign-in page, signed-in ones go straight into the app.
+  if (request.nextUrl.pathname === "/signup") {
+    const home = request.nextUrl.clone();
+    home.pathname = "/";
+    home.search = "";
+    return NextResponse.redirect(home, 308);
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
