@@ -32,6 +32,18 @@
 	<string>Friend Flower checks the phone numbers and emails in your contacts to find friends who are already here. Only scrambled codes are kept, and your contact list is never shown to anyone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Friend Flower uses your location while the app is open to show how far away your friends are, only if you turn on live distance.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- Where Google Sign-In returns to the app: the iOS client ID, reversed. -->
+				<string>com.googleusercontent.apps.692494865633-rk87gtcm4qmjsvuc9fhb34kt1hbrv7sp</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIApplicationSceneManifest</key>

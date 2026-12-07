@@ -6,6 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { ErrorNote, PrimaryButton } from "@/components/ui";
 import { readRememberedEmail, rememberEmail } from "@/lib/remembered-email";
 import { WebOnly } from "./web-only";
+import { nativeSignInAvailable, signInNatively, type NativeProvider } from "@/lib/native-sign-in";
 
 const noSubscribe = () => () => {};
 
@@ -20,6 +21,8 @@ export function SignInForm() {
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
+  // The iPhone app signs in with the phone's own Apple/Google sheets; browsers use the Google redirect below.
+  const inApp = useSyncExternalStore(noSubscribe, nativeSignInAvailable, () => false);
   const [error, setError] = useState(params.get("error") === "link" ? "That sign-in link has expired. Try again." : "");
 
   useEffect(() => {
@@ -60,6 +63,19 @@ export function SignInForm() {
       setBusy(false);
       setError(error.message);
     }
+  }
+
+  async function signInInApp(provider: NativeProvider) {
+    setBusy(true);
+    setError("");
+    try {
+      if (!(await signInNatively(provider))) return setBusy(false);
+    } catch (e) {
+      setBusy(false);
+      return setError(e instanceof Error && e.message ? e.message : "Couldn't sign in. Try again.");
+    }
+    router.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+    router.refresh();
   }
 
   async function verify(e: React.FormEvent) {
@@ -112,11 +128,36 @@ export function SignInForm() {
           Continue with Google
         </button>
       </WebOnly>
+      {inApp && (
+        <>
+          <div className="flex items-center gap-3 text-[13.8px] text-faint">
+            <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
+          </div>
+          <button type="button" onClick={() => signInInApp("apple")} disabled={busy}
+            className="flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[14px] bg-white text-[16.8px] font-semibold text-black transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-45">
+            <AppleLogo />
+            Continue with Apple
+          </button>
+          <button type="button" onClick={() => signInInApp("google")} disabled={busy}
+            className="flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[14px] bg-white text-[16.8px] font-semibold text-[#1f1f1f] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-45">
+            <GoogleG />
+            Continue with Google
+          </button>
+        </>
+      )}
       <p className="text-center text-[13.8px] leading-normal text-faint">
         By continuing you agree to our <a href="/terms" className="text-pink underline">Terms</a> and
         {" "}<a href="/privacy" className="text-pink underline">how we handle your data</a>.
       </p>
     </form>
+  );
+}
+
+function AppleLogo() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.73-1.35-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.1 8.79.73 1.06 1.6 2.25 2.74 2.2 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.7.71 2.87.69 1.19-.02 1.94-1.08 2.66-2.15.84-1.23 1.19-2.42 1.2-2.48-.03-.01-2.3-.88-2.28-3.54zM14.2 6.1c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.65-1.05 1.69-.92 2.68.97.07 1.96-.49 2.56-1.23z" />
+    </svg>
   );
 }
 

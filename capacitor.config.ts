@@ -11,6 +11,12 @@ const config: CapacitorConfig = {
     url: process.env.CAP_SERVER_URL ?? "https://friendflower.app",
     cleartext: (process.env.CAP_SERVER_URL ?? "").startsWith("http://"),
   },
+  plugins: {
+    // Native "Continue with Google / Apple". Facebook and Twitter aren't used, so leave them out of the app.
+    SocialLogin: {
+      providers: { google: true, apple: true, facebook: false, twitter: false },
+    },
+  },
   ios: {
     contentInset: "never",
     backgroundColor: "#0d0c0b",
