@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { doodleFromPhoto, squarePhoto } from "@/lib/image";
+import { squarePhoto } from "@/lib/image";
 import type { City, Interest, Neighbourhood, Profile } from "@/lib/types";
 import { Card, ErrorNote, Flower, Pill, PrimaryButton, SecondaryButton, SectionLabel } from "@/components/ui";
 import { Sheet } from "@/components/sheet";
@@ -40,7 +40,6 @@ export function ProfileEditor({
   const [lastInitial, setLastInitial] = useState(profile.last_initial);
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url);
   const [photo, setPhoto] = useState<File | null>(null);
-  const [avatarMode, setAvatarMode] = useState<"photo" | "doodle">("photo");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [homeCity, setHomeCity] = useState(profile.home_city_id ?? "");
   const [homeLaunched, setHomeLaunched] = useState(!!cities.find((c) => c.id === profile.home_city_id)?.is_launched);
@@ -70,13 +69,12 @@ export function ProfileEditor({
   const req = mode === "onboarding" ? "req" : "";
   const canSave = firstName.trim() && homeCity && (avatarUrl || photo);
 
-  async function uploadAvatar(file: File, as: "photo" | "doodle") {
+  async function uploadAvatar(file: File) {
     setPhotoBusy(true);
     setError("");
     try {
-      const blob = as === "doodle" ? await doodleFromPhoto(file) : await squarePhoto(file);
-      const ext = as === "doodle" ? "png" : "jpg";
-      const path = `${profile.id}/${crypto.randomUUID()}.${ext}`;
+      const blob = await squarePhoto(file);
+      const path = `${profile.id}/${crypto.randomUUID()}.jpg`;
       const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: blob.type });
       if (error) throw error;
       const { data } = supabase.storage.from("avatars").getPublicUrl(path);
@@ -93,12 +91,7 @@ export function ProfileEditor({
     e.target.value = "";
     if (!file) return;
     setPhoto(file);
-    await uploadAvatar(file, avatarMode);
-  }
-
-  async function switchMode(m: "photo" | "doodle") {
-    setAvatarMode(m);
-    if (photo) await uploadAvatar(photo, m);
+    await uploadAvatar(file);
   }
 
   async function addPlace() {
@@ -206,26 +199,10 @@ export function ProfileEditor({
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[16.8px] font-semibold">
-              {photoBusy ? (avatarMode === "doodle" ? "Drawing your doodle…" : "Uploading…")
-                : !avatarUrl ? "How your friends will see you" : avatarMode === "doodle" ? "Your doodle" : "Your photo"}
+              {photoBusy ? "Uploading…" : !avatarUrl ? "How your friends will see you" : "Your photo"}
             </div>
-            {avatarMode === "doodle" && photo && (
-              <div className="mt-0.5 text-[13.8px] leading-snug text-muted">
-                An ink sketch made from your photo. Only the doodle is uploaded — your photo stays on your phone.
-              </div>
-            )}
           </div>
         </div>
-        {(
-          <div className="mt-3 flex gap-0.5 rounded-xl bg-well p-[3px]">
-            {(["photo", "doodle"] as const).map((m) => (
-              <button key={m} type="button" onClick={() => switchMode(m)} disabled={photoBusy}
-                className={`flex-1 rounded-[9px] py-[9px] text-[15px] font-bold ${avatarMode === m ? "bg-pink text-ink" : "text-soft"}`}>
-                {m === "photo" ? "Real photo" : "Doodle of me"}
-              </button>
-            ))}
-          </div>
-        )}
         <div className="mt-3 rounded-xl bg-well px-3 py-2.5 text-[13.8px] leading-snug text-soft">
           No shirtless photo please. Imagine you&apos;re dressed and meeting someone at a café
         </div>
