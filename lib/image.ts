@@ -31,76 +31,65 @@ export async function squarePhoto(file: File, size = 640) {
   }
 }
 
+/** Separable box blur on a single-channel float image. */
+function boxBlur(src: Float32Array, w: number, h: number, r: number) {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  const k = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let x = -r; x <= r; x++) acc += src[y * w + Math.min(w - 1, Math.max(0, x))];
+    for (let x = 0; x < w; x++) {
+      tmp[y * w + x] = acc / k;
+      acc += src[y * w + Math.min(w - 1, x + r + 1)] - src[y * w + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = acc / k;
+      acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+
 /**
- * "Doodle of me": a simple ink drawing guessed from the photo's light and dark
- * areas (hair length, beard, smile). Ported from the Claude Design prototype.
- * Returns a PNG, so the original photo can stay private.
+ * "Doodle of me": turns the actual photo into a black ink line drawing on white
+ * (a pencil-sketch effect), so it really looks like the person. Runs entirely in
+ * the browser and returns a PNG, so the original photo stays private.
  */
 export async function doodleFromPhoto(file: File) {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url);
-    const N = 64, c = document.createElement("canvas");
-    c.width = N; c.height = N;
-    const x = c.getContext("2d")!;
+    const N = 640;
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const x = c.getContext("2d", { willReadFrequently: true })!;
     const side = Math.min(img.width, img.height);
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, N, N);
     x.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, N, N);
-    const d = x.getImageData(0, 0, N, N).data;
-    const lum = (px: number, py: number) => {
-      const i = (Math.min(N - 1, py) * N + Math.min(N - 1, px)) * 4;
-      return d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
-    };
-    const region = (x0: number, y0: number, x1: number, y1: number) => {
-      let t = 0, n = 0;
-      for (let yy = Math.floor(y0 * N); yy < y1 * N; yy++)
-        for (let xx = Math.floor(x0 * N); xx < x1 * N; xx++) { t += lum(xx, yy); n++; }
-      return t / Math.max(1, n);
-    };
-    const face = region(0.38, 0.38, 0.62, 0.58);
-    const top = region(0.34, 0.06, 0.66, 0.2);
-    const sidesLow = (region(0.12, 0.55, 0.26, 0.85) + region(0.74, 0.55, 0.88, 0.85)) / 2;
-    const chin = region(0.42, 0.64, 0.58, 0.74);
-    let seed = 0;
-    for (let i = 0; i < d.length; i += 97) seed = (seed * 31 + d[i]) % 100003;
-    const hairTop = top < face - 18;
-    const longHair = sidesLow < face - 28;
-    const beard = chin < face - 22;
-    const curly = hairTop && !longHair && seed % 3 === 0;
-    const smileOpen = seed % 2 === 0;
-    const ink = "#1a1a1a";
-    const P: string[] = [];
-    P.push('<path d="M206 462 C196 352 250 270 328 270 C408 270 460 352 450 464 C442 558 396 620 328 620 C258 620 214 556 206 462 Z"/>');
-    if (longHair) {
-      P.push('<path d="M204 462 C160 334 210 212 328 210 C450 208 500 330 454 462"/>');
-      P.push('<path d="M206 420 C176 500 168 582 182 650"/>', '<path d="M452 424 C486 500 492 584 478 652"/>');
-    } else if (curly) {
-      P.push('<path d="M198 392 C176 330 206 246 276 224 C300 178 380 176 408 214 C476 226 500 300 478 386"/>');
-      P.push('<path d="M200 362 C184 330 214 306 240 318"/>', '<path d="M468 366 C490 332 462 302 436 314"/>', '<path d="M300 232 C312 206 348 206 358 232"/>');
-    } else if (hairTop) {
-      P.push('<path d="M200 372 C214 268 262 226 330 226 C400 226 452 272 460 376 C430 316 380 300 328 300 C272 300 228 318 200 372 Z"/>');
-    } else {
-      P.push('<path d="M232 318 C262 292 300 284 330 284 C362 284 398 292 424 316"/>');
+    const frame = x.getImageData(0, 0, N, N);
+    const d = frame.data;
+    const gray = new Float32Array(N * N);
+    for (let i = 0; i < gray.length; i++) gray[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    const fine = boxBlur(boxBlur(gray, N, N, 2), N, N, 2);
+    const wide = boxBlur(boxBlur(boxBlur(gray, N, N, 6), N, N, 6), N, N, 6);
+    for (let i = 0; i < gray.length; i++) {
+      // Colour-dodge sketch: bright where flat, dark where there is detail.
+      const dodge = Math.min(255, (gray[i] * 255) / Math.max(1, 255 - wide[i]));
+      const edge = Math.max(0, fine[i] - gray[i] + (wide[i] - fine[i]) * 0.15);
+      let v = dodge - edge * 3;
+      v = (v - 150) * 2.4 + 150; // clean white paper, solid ink
+      v = Math.max(0, Math.min(255, v));
+      const o = i * 4;
+      d[o] = d[o + 1] = d[o + 2] = v < 110 ? 26 : v > 215 ? 255 : v;
+      d[o + 3] = 255;
     }
-    P.push('<path d="M246 424 C266 408 298 410 312 424"/>', '<path d="M348 424 C364 408 396 408 410 422"/>');
-    P.push(`<circle cx="278" cy="456" r="11" fill="${ink}" stroke="none"/>`, `<circle cx="380" cy="456" r="11" fill="${ink}" stroke="none"/>`);
-    P.push('<path d="M330 472 C322 500 320 512 338 516"/>');
-    if (beard) {
-      P.push('<path d="M228 520 C244 600 290 640 330 640 C372 640 414 600 430 520"/>', '<path d="M290 552 C312 568 350 568 370 552"/>');
-    } else if (smileOpen) {
-      P.push('<path d="M276 542 C304 590 364 588 388 540 C352 552 310 552 276 542 Z"/>');
-    } else {
-      P.push('<path d="M274 540 C306 574 362 570 390 536"/>');
-    }
-    P.push('<path d="M204 470 C180 470 178 508 204 512"/>', '<path d="M452 470 C476 470 476 508 452 512"/>');
-    P.push('<path d="M328 620 L328 688"/>', '<path d="M178 830 C188 728 252 688 328 688 C406 688 468 728 478 830"/>');
-    P.push(seed % 2 ? '<path d="M290 692 C300 724 356 724 366 692"/>' : '<path d="M262 700 L328 758 L394 700"/>');
-    // Square canvas around the head and shoulders.
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 180 620 620" width="640" height="640"><rect x="0" y="0" width="700" height="1016" fill="#ffffff"/><g fill="none" stroke="${ink}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">${P.join("")}</g></svg>`;
-    const doodle = await loadImage("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
-    const out = document.createElement("canvas");
-    out.width = out.height = 640;
-    out.getContext("2d")!.drawImage(doodle, 0, 0, 640, 640);
-    return toBlob(out, "image/png");
+    x.putImageData(frame, 0, 0);
+    return toBlob(c, "image/png");
   } finally {
     URL.revokeObjectURL(url);
   }

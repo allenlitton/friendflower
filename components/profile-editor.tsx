@@ -209,14 +209,14 @@ export function ProfileEditor({
               {photoBusy ? (avatarMode === "doodle" ? "Drawing your doodle…" : "Uploading…")
                 : !avatarUrl ? "How your friends will see you" : avatarMode === "doodle" ? "Your doodle" : "Your photo"}
             </div>
-            <div className="mt-0.5 text-[13.8px] leading-snug text-muted">
-              {avatarMode === "doodle" && photo
-                ? "Drawn from your photo in the same ink style as everyone else. Only the doodle is uploaded — your photo stays on your phone."
-                : "A real photo of you, or a doodle we draw from it. No logos, pets or landscapes."}
-            </div>
+            {avatarMode === "doodle" && photo && (
+              <div className="mt-0.5 text-[13.8px] leading-snug text-muted">
+                An ink sketch made from your photo. Only the doodle is uploaded — your photo stays on your phone.
+              </div>
+            )}
           </div>
         </div>
-        {photo && (
+        {(
           <div className="mt-3 flex gap-0.5 rounded-xl bg-well p-[3px]">
             {(["photo", "doodle"] as const).map((m) => (
               <button key={m} type="button" onClick={() => switchMode(m)} disabled={photoBusy}
@@ -227,8 +227,7 @@ export function ProfileEditor({
           </div>
         )}
         <div className="mt-3 rounded-xl bg-well px-3 py-2.5 text-[13.8px] leading-snug text-soft">
-          Please upload a photo that shows your authentic self and how you&apos;d like to be presented to friends of friends!
-          No shirtless photos, please. Imagine you&apos;re dressed and meeting someone at a cafe.
+          No shirtless photo please. Imagine you&apos;re dressed and meeting someone at a café
         </div>
         <label className={`mt-3 flex h-11 cursor-pointer items-center justify-center rounded-[13px] text-[16.2px] font-bold ${avatarUrl ? "text-pink" : "bg-pink text-ink"}`}>
           {avatarUrl ? "Use a different photo" : "Upload a real photo of you"}
