@@ -86,31 +86,44 @@ export function NearbyGrid({ people, error, me, units, lens, lenses, footer, off
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3">
         {error && <div className="mb-3 text-[15px] text-plum-text">{error}</div>}
-        <div className="grid grid-cols-3 gap-[9px]">
-          <Link href={`/people/${me.id}`} className="relative aspect-[0.61] overflow-hidden rounded-2xl shadow-[inset_0_0_0_2.5px_var(--color-pink)]"
-            style={{ background: gradientFor(me.id) }}>
-            <TileImage src={me.avatar} name={me.name} />
-            <span className="absolute top-1.5 right-1.5 rounded-full bg-pink px-[7px] py-[3px] text-[11.4px] font-bold text-ink">Edit</span>
-            <TileFooter name="You" tag={lens.kind === "home" ? "Living here" : "Visiting"} tagColor="#8a3a57" />
-          </Link>
-          {shown.map((p) => (
-            <Link key={p.uid} href={`/people/${p.uid}`} className="relative aspect-[0.61] overflow-hidden rounded-2xl"
-              style={{ background: gradientFor(p.uid) }}>
-              <TileImage src={p.avatar_url} name={p.name} />
-              {p.degree === 1 && (
-                <Flower size={19} stroke="#fff" strokeWidth={4.2} className="absolute top-1.5 left-1.5 drop-shadow" />
+        {/* Square, rounded tiles that touch side to side; a small flower sits in the notch where neighbouring corners meet. */}
+        <div className="grid grid-cols-3 gap-x-0 gap-y-3">
+          {[
+            <Link key="me" href={`/people/${me.id}`} className="absolute inset-0 overflow-hidden rounded-[24px] shadow-[inset_0_0_0_2.5px_var(--color-pink)]"
+              style={{ background: gradientFor(me.id) }}>
+              <TileImage src={me.avatar} name={me.name} />
+              <span className="absolute top-2.5 right-2.5 rounded-full bg-pink px-[7px] py-[3px] text-[11.4px] font-bold text-ink">Edit</span>
+              <TileFooter name="You" tag={lens.kind === "home" ? "Living here" : "Visiting"} tagColor="#8a3a57" />
+            </Link>,
+            ...shown.map((p) => (
+              <Link key={p.uid} href={`/people/${p.uid}`} className="absolute inset-0 overflow-hidden rounded-[24px]"
+                style={{ background: gradientFor(p.uid) }}>
+                <TileImage src={p.avatar_url} name={p.name} />
+                {p.degree === 1 && (
+                  <Flower size={19} stroke="#fff" strokeWidth={4.2} className="absolute top-2.5 left-2.5 drop-shadow" />
+                )}
+                <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                  {p.online && <span className="h-[9px] w-[9px] rounded-full border-2 border-white/90 bg-online" />}
+                  <span className="rounded-full bg-[rgba(28,23,19,.5)] px-1.5 py-[3px] text-[11.4px] font-bold text-white">
+                    {degreeWord(p.degree)}{p.verified ? " ✓" : ""}
+                  </span>
+                </div>
+                <TileFooter name={p.first_name}
+                  tag={p.presence === "visiting" ? `Until ${shortDate(p.ends_on)}` : "Local"}
+                  tagColor={p.presence === "visiting" ? "#8a5418" : "#2f6b4c"}
+                  dist={p.distance_live ? liveDistanceLabel(p.distance_mi, units) : null} />
+              </Link>
+            )),
+          ].map((tile, i, all) => (
+            <div key={tile.key} className="relative aspect-square">
+              {tile}
+              {i % 3 < 2 && i < all.length - 1 && (
+                <>
+                  <SeamFlower className="top-[3px]" />
+                  <SeamFlower className="bottom-[3px]" />
+                </>
               )}
-              <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
-                {p.online && <span className="h-[9px] w-[9px] rounded-full border-2 border-white/90 bg-online" />}
-                <span className="rounded-full bg-[rgba(28,23,19,.5)] px-1.5 py-[3px] text-[11.4px] font-bold text-white">
-                  {degreeWord(p.degree)}{p.verified ? " ✓" : ""}
-                </span>
-              </div>
-              <TileFooter name={p.first_name}
-                tag={p.presence === "visiting" ? `Until ${shortDate(p.ends_on)}` : "Local"}
-                tagColor={p.presence === "visiting" ? "#8a5418" : "#2f6b4c"}
-                dist={p.distance_live ? liveDistanceLabel(p.distance_mi, units) : null} />
-            </Link>
+            </div>
           ))}
         </div>
 
@@ -285,6 +298,11 @@ function FilterTip({ rowRef, index, filter }: { rowRef: RefObject<HTMLDivElement
       </div>
     </div>
   );
+}
+
+/** A tiny flower tucked into the notch between two neighbouring tiles' rounded corners (centred on the shared edge). */
+function SeamFlower({ className }: { className: string }) {
+  return <Flower size={16} strokeWidth={4.6} className={`pointer-events-none absolute -right-[8px] z-10 ${className}`} />;
 }
 
 function TileImage({ src, name }: { src: string | null; name: string }) {
