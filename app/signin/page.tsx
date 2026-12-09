@@ -15,7 +15,7 @@ export default function SignInPage() {
       <Suspense>
         <SignInForm />
       </Suspense>
-      <p className="mx-auto mt-4 max-w-[268px] text-center font-logo text-[14.5px] leading-relaxed text-[#b9b2a7]">
+      <p className="mx-auto mt-4 max-w-[268px] text-center font-logo text-[14.5px] leading-relaxed text-white">
         Mutual connections are magical. Keep track of where in the world your friends are, and meet friends of friends wherever you are.
       </p>
       <WebOnly>
