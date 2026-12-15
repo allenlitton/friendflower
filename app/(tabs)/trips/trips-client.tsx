@@ -78,7 +78,11 @@ export function TripsClient({ trips, matches, cities, neighbourhoods, homeCity, 
   const [f, setF] = useState({
     city: presetCity ?? "", nb: "", from: "", to: "", vis: "fof" as Trip["visibility"], inLegs: [{ ...BLANK_LEG }] as FlightInput[], outLegs: [{ ...BLANK_LEG }] as FlightInput[], ...NO_DELIVERY,
   });
-  const [edit, setEdit] = useState<{ id: string; city: string; from: string; to: string; started: boolean } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; city: string; from: string; to: string; started: boolean; inLegs: FlightInput[]; outLegs: FlightInput[] } | null>(null);
+  const legsOf = (t: Trip, dir: "in" | "out"): FlightInput[] => {
+    const l = t.trip_flights.filter((x) => x.direction === dir).sort((a, b) => a.leg - b.leg).map((x) => ({ no: x.flight_no, date: x.flight_date }));
+    return l.length ? l : [{ ...BLANK_LEG }];
+  };
   const cityName = (id: string) => cities.find((c) => c.id === id)?.name ?? id;
   const homeShort = cities.find((c) => c.id === homeCity)?.short_name ?? "Home";
   const cityShort = (id: string) => cities.find((c) => c.id === id)?.short_name ?? "";
@@ -126,14 +130,27 @@ export function TripsClient({ trips, matches, cities, neighbourhoods, homeCity, 
     setError("");
     const { error } = await supabase.from("trips")
       .update({ starts_on: edit.from, ends_on: edit.to, live_asked: true }).eq("id", edit.id);
+    if (error) { setSaving(false); return setError(error.message); }
+    // Replace the flights wholesale: simplest way to handle added, removed and changed legs.
+    const { error: delErr } = await supabase.from("trip_flights").delete().eq("trip_id", edit.id);
+    if (delErr) { setSaving(false); return setError(delErr.message); }
+    const toRows = (direction: "in" | "out", list: FlightInput[], fallback: string) =>
+      list.filter((l) => l.no).map((l, i) => ({
+        trip_id: edit.id, user_id: userId, direction, leg: i + 1, flight_no: normFlight(l.no), flight_date: l.date || fallback,
+      }));
+    const legs = [...toRows("in", edit.inLegs, edit.from), ...toRows("out", edit.outLegs, edit.to)];
+    if (legs.length) {
+      const { error: insErr } = await supabase.from("trip_flights").insert(legs);
+      if (insErr) { setSaving(false); return setError(insErr.message); }
+    }
     setSaving(false);
-    if (error) return setError(error.message);
     setEdit(null);
     router.refresh();
   }
   const today = todayISO();
   const canSaveDates = !!edit && !!edit.from && !!edit.to && edit.to >= edit.from && edit.to >= today
-    && (edit.started ? edit.from <= today : edit.from >= today);
+    && (edit.started ? edit.from <= today : edit.from >= today)
+    && [...edit.inLegs, ...edit.outLegs].every((l) => !l.no || validFlight(normFlight(l.no)));
 
   async function setVisibility(id: string, vis: Trip["visibility"]) {
     await supabase.from("trips").update({ visibility: vis }).eq("id", id);
@@ -185,8 +202,8 @@ export function TripsClient({ trips, matches, cities, neighbourhoods, homeCity, 
               </div>
               <div className="mt-1.5 flex items-center gap-2">
                 {t.from_live && <div className="min-w-0 flex-1 text-[13.8px] text-faint">📍 Started by live distance · ends when you leave</div>}
-                <button type="button" onClick={() => { setError(""); setEdit({ id: t.id, city: cityName(t.city_id), from: t.starts_on, to: t.ends_on, started: now }); }}
-                  className="ml-auto rounded-full border-[1.5px] border-line bg-well px-2.5 py-1 text-[13.8px] font-bold text-soft">Edit dates</button>
+                <button type="button" onClick={() => { setError(""); setEdit({ id: t.id, city: cityName(t.city_id), from: t.starts_on, to: t.ends_on, started: now, inLegs: legsOf(t, "in"), outLegs: legsOf(t, "out") }); }}
+                  className="ml-auto rounded-full border-[1.5px] border-line bg-well px-2.5 py-1 text-[13.8px] font-bold text-soft">Edit trip</button>
               </div>
               {[...t.trip_flights].sort((a, b) => a.direction.localeCompare(b.direction) || a.leg - b.leg).map((leg) => {
                 const pax = matches.filter((m) => m.flight_id === leg.id);
@@ -373,7 +390,7 @@ export function TripsClient({ trips, matches, cities, neighbourhoods, homeCity, 
         <ErrorNote>{error}</ErrorNote>
         <PrimaryButton className="mt-4" disabled={!canSave || saving} onClick={save}>{saving ? "saving…" : "add trip"}</PrimaryButton>
       </Sheet>
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit ? `${edit.city} dates` : ""}>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit ? `Edit ${edit.city} trip` : ""}>
         <SectionLabel className="mt-4">Dates</SectionLabel>
         {edit && (
           <div className="grid grid-cols-2 gap-2.5">
@@ -384,8 +401,16 @@ export function TripsClient({ trips, matches, cities, neighbourhoods, homeCity, 
               onChange={(e) => setEdit({ ...edit, to: e.target.value })} />
           </div>
         )}
+        {edit && (
+          <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+            <FlightLegs label="Inbound flight" placeholder="e.g. UA 837" legs={edit.inLegs} fallback={edit.from}
+              onChange={(inLegs) => setEdit({ ...edit, inLegs })} />
+            <FlightLegs label="Outbound flight" placeholder="e.g. UA 838" legs={edit.outLegs} fallback={edit.to}
+              onChange={(outLegs) => setEdit({ ...edit, outLegs })} />
+          </div>
+        )}
         <ErrorNote>{error}</ErrorNote>
-        <PrimaryButton className="mt-4" disabled={!canSaveDates || saving} onClick={saveDates}>{saving ? "saving…" : "save dates"}</PrimaryButton>
+        <PrimaryButton className="mt-4" disabled={!canSaveDates || saving} onClick={saveDates}>{saving ? "saving…" : "save trip"}</PrimaryButton>
       </Sheet>
     </>
   );
